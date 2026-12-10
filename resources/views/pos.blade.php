@@ -61,19 +61,23 @@
     <div id="app-screen" class="hidden">
         <nav class="bg-indigo-700 text-white shadow-md">
             <div class="max-w-7xl mx-auto px-4 py-4 flex flex-wrap justify-between items-center gap-3">
-                <div class="flex items-center space-x-2">
+                <div class="flex flex-wrap items-center gap-2">
                     <span class="text-xl font-bold tracking-wide">POS & Inventory</span>
                     <span id="user-badge" class="text-xs bg-indigo-500 px-2.5 py-0.5 rounded-full font-medium"></span>
+                    <span id="verify-badge" class="hidden text-xs bg-emerald-500 px-2 py-0.5 rounded-full font-semibold">✓ Verified</span>
+                    <button id="btn-verify-email" onclick="openVerifyModal()" class="hidden text-xs bg-amber-400 hover:bg-amber-500 text-slate-900 px-2.5 py-0.5 rounded-full font-bold">! Verifikasi Email</button>
                 </div>
                 <div class="flex flex-wrap items-center gap-2">
                     <button onclick="switchTab('pos')" id="btn-pos" class="bg-white text-indigo-700 font-semibold px-4 py-1.5 rounded-lg text-sm">Kasir (POS)</button>
                     <button onclick="switchTab('history')" id="btn-history" class="text-indigo-100 hover:bg-indigo-600 px-4 py-1.5 rounded-lg text-sm">Riwayat</button>
                     <button onclick="switchTab('inventory')" id="btn-inventory" class="text-indigo-100 hover:bg-indigo-600 px-4 py-1.5 rounded-lg text-sm">Stok & Produk</button>
                     <button onclick="switchTab('report')" id="btn-report" class="text-indigo-100 hover:bg-indigo-600 px-4 py-1.5 rounded-lg text-sm">Laporan</button>
-                    <button onclick="handleLogout()" class="bg-red-500 hover:bg-red-600 text-white px-3 py-1.5 rounded-lg text-sm font-semibold ml-1">Logout</button>
+                    <button onclick="openChangePwModal()" class="bg-indigo-800 hover:bg-indigo-900 text-indigo-100 px-3 py-1.5 rounded-lg text-xs font-semibold">Ganti Password</button>
+                    <button onclick="handleLogout()" class="bg-red-500 hover:bg-red-600 text-white px-3 py-1.5 rounded-lg text-sm font-semibold">Logout</button>
                 </div>
             </div>
         </nav>
+
 
         <main class="max-w-7xl mx-auto px-4 py-6">
             <div id="tab-pos" class="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -311,6 +315,48 @@
             </div>
         </div>
     </div>
+
+        <div id="modal-change-pw" class="fixed inset-0 bg-black/50 hidden items-center justify-center z-50 px-4">
+        <div class="bg-white rounded-xl p-6 w-full max-w-md shadow-xl">
+            <h3 class="text-lg font-bold text-slate-800 mb-4">Ganti Password Akun</h3>
+            <form onsubmit="handleChangePassword(event)" class="space-y-3">
+                <div>
+                    <label class="text-xs font-semibold text-slate-600">Password Saat Ini</label>
+                    <input type="password" id="pw-current" required class="w-full border rounded-lg px-3 py-2 text-sm mt-1">
+                </div>
+                <div>
+                    <label class="text-xs font-semibold text-slate-600">Password Baru (Min. 6 Karakter)</label>
+                    <input type="password" id="pw-new" required minlength="6" class="w-full border rounded-lg px-3 py-2 text-sm mt-1">
+                </div>
+                <div>
+                    <label class="text-xs font-semibold text-slate-600">Konfirmasi Password Baru</label>
+                    <input type="password" id="pw-confirm" required minlength="6" class="w-full border rounded-lg px-3 py-2 text-sm mt-1">
+                </div>
+                <div class="flex justify-end gap-2 pt-3">
+                    <button type="button" onclick="closeChangePwModal()" class="px-4 py-2 text-sm bg-slate-200 hover:bg-slate-300 rounded-lg font-medium">Batal</button>
+                    <button type="submit" class="px-4 py-2 text-sm bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg font-semibold">Simpan Password</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div id="modal-verify-email" class="fixed inset-0 bg-black/50 hidden items-center justify-center z-50 px-4">
+        <div class="bg-white rounded-xl p-6 w-full max-w-sm shadow-xl">
+            <h3 class="text-lg font-bold text-slate-800 mb-2">Verifikasi Email</h3>
+            <p class="text-xs text-slate-500 mb-4">Masukkan 6 digit kode verifikasi yang dikirim ke email Anda (cek <code class="bg-slate-100 px-1 rounded">storage/logs/laravel.log</code>).</p>
+            <form onsubmit="handleVerifyEmail(event)" class="space-y-3">
+                <input type="text" id="otp-code" maxlength="6" required placeholder="Contoh: 123456" class="w-full border rounded-lg px-3 py-2 text-center font-mono text-lg tracking-widest">
+                <div class="flex justify-between items-center pt-1">
+                    <button type="button" onclick="resendVerificationCode()" class="text-xs text-indigo-600 hover:underline font-semibold">Kirim Ulang Kode</button>
+                    <div class="flex gap-2">
+                        <button type="button" onclick="closeVerifyModal()" class="px-3 py-1.5 text-sm bg-slate-200 hover:bg-slate-300 rounded-lg font-medium">Batal</button>
+                        <button type="submit" class="px-4 py-1.5 text-sm bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-semibold">Verifikasi</button>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+
 
     <script src="/js/pos.js"></script>
 </body>

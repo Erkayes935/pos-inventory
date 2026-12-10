@@ -17,6 +17,11 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('logout', [AuthController::class, 'logout']);
     Route::get('me', fn (Request $request) => $request->user());
 
+    // Keamanan Akun: Change Password & Verifikasi Email OTP
+    Route::post('change-password', [AuthController::class, 'changePassword']);
+    Route::post('email/send-verification', [AuthController::class, 'sendVerificationCode']);
+    Route::post('email/verify', [AuthController::class, 'verifyEmail']);
+
     // Kasir & Admin bisa lihat katalog dan memproses transaksi POS
     Route::get('categories', [CategoryController::class, 'index']);
     Route::get('products', [ProductController::class, 'index']);

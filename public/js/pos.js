@@ -4,6 +4,7 @@ let products = [];
 let categories = [];
 let orders = [];
 let cart = [];
+let otpSentOnRegister = false;
 
 const rupiah = (n) => 'Rp ' + Number(n).toLocaleString('id-ID');
 
@@ -71,8 +72,9 @@ async function handleRegister(e) {
     });
     const json = await res.json();
     if (res.ok) {
-        saveSession(json.data.token, json.data.user);
-        notify('Akun berhasil dibuat!');
+    otpSentOnRegister = true;
+    saveSession(json.data.token, json.data.user);
+    notify('Akun berhasil dibuat! Cek kode verifikasi di log.');
     } else {
         notify(json.message || 'Registrasi gagal', true);
     }
@@ -108,6 +110,10 @@ function initApp() {
     document.getElementById('app-screen').classList.remove('hidden');
     document.getElementById('user-badge').textContent = `${currentUser.name} (${currentUser.role.toUpperCase()})`;
 
+    const isVerified = Boolean(currentUser.email_verified_at);
+    document.getElementById('verify-badge').classList.toggle('hidden', !isVerified);
+    document.getElementById('btn-verify-email').classList.toggle('hidden', isVerified);
+
     const isAdmin = currentUser.role === 'admin';
     document.getElementById('btn-inventory').classList.toggle('hidden', !isAdmin);
     document.getElementById('btn-report').classList.toggle('hidden', !isAdmin);
@@ -118,6 +124,7 @@ function initApp() {
     renderCart();
     toggleCashInput();
 }
+
 
 function switchTab(tabName) {
     ['pos', 'history', 'inventory', 'report'].forEach(t => {
@@ -700,6 +707,84 @@ async function downloadReport(format) {
         notify(`Laporan ${format.toUpperCase()} berhasil diunduh!`);
     } catch (e) {
         notify(e.message, true);
+    }
+}
+
+function openChangePwModal() {
+    const modal = document.getElementById('modal-change-pw');
+    modal.classList.remove('hidden');
+    modal.classList.add('flex');
+}
+
+function closeChangePwModal() {
+    const modal = document.getElementById('modal-change-pw');
+    modal.classList.add('hidden');
+    modal.classList.remove('flex');
+}
+
+async function handleChangePassword(e) {
+    e.preventDefault();
+    const res = await fetch('/api/change-password', {
+        method: 'POST',
+        headers: authHeaders(),
+        body: JSON.stringify({
+            current_password: document.getElementById('pw-current').value,
+            new_password: document.getElementById('pw-new').value,
+            new_password_confirmation: document.getElementById('pw-confirm').value
+        })
+    });
+    const json = await res.json();
+    if (res.ok) {
+        notify(json.message);
+        e.target.reset();
+        closeChangePwModal();
+    } else {
+        notify(json.message || 'Gagal mengganti password', true);
+    }
+}
+
+function openVerifyModal() {
+    const modal = document.getElementById('modal-verify-email');
+    modal.classList.remove('hidden');
+    modal.classList.add('flex');
+
+    if (!otpSentOnRegister) {
+        resendVerificationCode();
+        otpSentOnRegister = true;
+    }
+}
+
+
+function closeVerifyModal() {
+    const modal = document.getElementById('modal-verify-email');
+    modal.classList.add('hidden');
+    modal.classList.remove('flex');
+}
+
+async function resendVerificationCode() {
+    const res = await fetch('/api/email/send-verification', {
+        method: 'POST',
+        headers: authHeaders()
+    });
+    const json = await res.json();
+    notify(json.message, !res.ok);
+}
+
+async function handleVerifyEmail(e) {
+    e.preventDefault();
+    const res = await fetch('/api/email/verify', {
+        method: 'POST',
+        headers: authHeaders(),
+        body: JSON.stringify({ code: document.getElementById('otp-code').value })
+    });
+    const json = await res.json();
+    if (res.ok) {
+        notify(json.message);
+        e.target.reset();
+        closeVerifyModal();
+        saveSession(authToken, json.data);
+    } else {
+        notify(json.message || 'Kode salah', true);
     }
 }
 

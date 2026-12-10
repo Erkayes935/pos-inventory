@@ -27,11 +27,14 @@ class User extends Authenticatable
         'email',
         'password',
         'role',
+        'email_verified_at',
+        'verification_code',
     ];
 
     protected $hidden = [
         'password',
         'remember_token',
+        'verification_code',
     ];
 
     protected function casts(): array
