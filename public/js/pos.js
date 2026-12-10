@@ -1,8 +1,8 @@
 let authToken = localStorage.getItem('pos_token') || '';
 let currentUser = JSON.parse(localStorage.getItem('pos_user') || 'null');
-let products = new Array();
-let categories = new Array();
-let cart = new Array();
+let products = [];
+let categories = [];
+let cart = [];
 
 const rupiah = (n) => 'Rp ' + Number(n).toLocaleString('id-ID');
 
@@ -129,18 +129,21 @@ function switchTab(tabName) {
     });
     if (tabName === 'report') fetchReport();
 }
+
 async function fetchCategories() {
     const res = await fetch('/api/categories', { headers: authHeaders() });
     if (res.status === 401) return handleLogout();
     const json = await res.json();
     categories = json.data;
-    const select = document.getElementById('prod-cat');
-    select.innerHTML = '<option value="">-- Pilih Kategori --</option>' +
-        categories.map(c => `<option value="${c.id}">${c.name}</option>`).join('');
+
+    const options = categories.map(c => `<option value="${c.id}">${c.name}</option>`).join('');
+    document.getElementById('prod-cat').innerHTML = '<option value="">-- Pilih Kategori --</option>' + options;
+    document.getElementById('filter-category').innerHTML = '<option value="">Semua Kategori</option>' + options;
+    document.getElementById('edit-prod-cat').innerHTML = options;
 }
 
-async function fetchProducts(search = '') {
-    const res = await fetch('/api/products?search=' + encodeURIComponent(search), { headers: authHeaders() });
+async function fetchProducts() {
+    const res = await fetch('/api/products', { headers: authHeaders() });
     const json = await res.json();
     products = json.data;
     renderPosProducts();
@@ -149,7 +152,21 @@ async function fetchProducts(search = '') {
 
 function renderPosProducts() {
     const container = document.getElementById('pos-product-list');
-    container.innerHTML = products.map(p => `
+    const keyword = (document.getElementById('search-input')?.value || '').toLowerCase();
+    const selectedCat = document.getElementById('filter-category')?.value || '';
+
+    const filtered = products.filter(p => {
+        const matchText = p.name.toLowerCase().includes(keyword) || (p.sku && p.sku.toLowerCase().includes(keyword));
+        const matchCat = selectedCat === '' || String(p.category_id) === String(selectedCat);
+        return matchText && matchCat;
+    });
+
+    if (filtered.length === 0) {
+        container.innerHTML = '<p class="col-span-full text-center text-sm text-slate-400 py-8">Produk tidak ditemukan.</p>';
+        return;
+    }
+
+    container.innerHTML = filtered.map(p => `
         <div onclick="addToCart(${p.id})" class="border rounded-xl p-4 transition flex flex-col justify-between bg-slate-50 ${p.stock <= 0 ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer hover:border-indigo-500 hover:shadow'}">
             <div>
                 <span class="text-xs text-indigo-600 font-semibold">${p.category ? p.category.name : 'Umum'}</span>
@@ -173,13 +190,75 @@ function renderInventoryList() {
                 <span class="font-bold">${p.name}</span>
                 <span class="text-slate-400 ml-2">(${p.category ? p.category.name : '-'})</span>
             </div>
-            <div class="flex items-center space-x-4">
-                <span>${rupiah(p.price)}</span>
-                <span class="font-bold ${p.stock <= 5 ? 'text-red-600' : 'text-emerald-600'}">Stok: ${p.stock}</span>
-                <button onclick="restockProduct(${p.id}, '${p.name}')" class="bg-amber-500 hover:bg-amber-600 text-white text-xs px-3 py-1.5 rounded-lg font-semibold">+ Restock</button>
+            <div class="flex flex-wrap items-center gap-2">
+                <span class="mr-2">${rupiah(p.price)}</span>
+                <span class="font-bold mr-2 ${p.stock <= 5 ? 'text-red-600' : 'text-emerald-600'}">Stok: ${p.stock}</span>
+                <button onclick="restockProduct(${p.id}, '${p.name.replace(/'/g, "\\'")}')" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs px-3 py-1.5 rounded-lg font-semibold">+ Restock</button>
+                <button onclick="openEditModal(${p.id})" class="bg-amber-500 hover:bg-amber-600 text-white text-xs px-3 py-1.5 rounded-lg font-semibold">Edit</button>
+                <button onclick="deleteProduct(${p.id}, '${p.name.replace(/'/g, "\\'")}')" class="bg-red-500 hover:bg-red-600 text-white text-xs px-3 py-1.5 rounded-lg font-semibold">Hapus</button>
             </div>
         </div>
     `).join('');
+}
+function openEditModal(productId) {
+    const p = products.find(item => item.id === productId);
+    if (!p) return;
+
+    document.getElementById('edit-prod-id').value = p.id;
+    document.getElementById('edit-prod-cat').value = p.category_id;
+    document.getElementById('edit-prod-sku').value = p.sku;
+    document.getElementById('edit-prod-name').value = p.name;
+    document.getElementById('edit-prod-price').value = p.price;
+    document.getElementById('edit-prod-stock').value = p.stock;
+
+    const modal = document.getElementById('modal-edit-product');
+    modal.classList.remove('hidden');
+    modal.classList.add('flex');
+}
+
+function closeEditModal() {
+    const modal = document.getElementById('modal-edit-product');
+    modal.classList.add('hidden');
+    modal.classList.remove('flex');
+}
+
+async function updateProduct(e) {
+    e.preventDefault();
+    const id = document.getElementById('edit-prod-id').value;
+    const res = await fetch(`/api/products/${id}`, {
+        method: 'PUT',
+        headers: authHeaders(),
+        body: JSON.stringify({
+            category_id: document.getElementById('edit-prod-cat').value,
+            sku: document.getElementById('edit-prod-sku').value,
+            name: document.getElementById('edit-prod-name').value,
+            price: document.getElementById('edit-prod-price').value,
+            stock: document.getElementById('edit-prod-stock').value
+        })
+    });
+    const json = await res.json();
+    if (res.ok) {
+        notify(json.message || 'Produk berhasil diperbarui');
+        closeEditModal();
+        await fetchProducts();
+    } else {
+        notify(json.message || 'Gagal memperbarui produk', true);
+    }
+}
+
+async function deleteProduct(id, name) {
+    if (!confirm(`Yakin ingin menghapus produk "${name}"?`)) return;
+    const res = await fetch(`/api/products/${id}`, {
+        method: 'DELETE',
+        headers: authHeaders()
+    });
+    const json = await res.json();
+    if (res.ok) {
+        notify(json.message || 'Produk berhasil dihapus');
+        await fetchProducts();
+    } else {
+        notify(json.message || 'Gagal menghapus produk', true);
+    }
 }
 
 function addToCart(productId) {
@@ -207,20 +286,20 @@ function renderCart() {
     const list = document.getElementById('cart-list');
     const totalEl = document.getElementById('cart-total');
     if (cart.length === 0) {
-        list.innerHTML = '<p class="text-sm text-slate-400 text-center py-8">Belum ada item dipilih.</p>';
+        list.innerHTML = '<p class="text-sm text-slate-400 py-8 text-center">Belum ada item dipilih.</p>';
         totalEl.textContent = 'Rp 0';
         return;
     }
     list.innerHTML = cart.map((item, idx) => `
-        <div class="py-3 flex justify-between items-center">
+        <div class="py-3 flex justify-between items-center text-sm">
             <div>
-                <p class="text-sm font-semibold">${item.name}</p>
+                <p class="font-semibold text-slate-800">${item.name}</p>
                 <p class="text-xs text-slate-500">${rupiah(item.price)} x ${item.quantity}</p>
             </div>
             <div class="flex items-center space-x-2">
-                <button onclick="updateQty(${idx}, -1)" class="w-6 h-6 bg-slate-200 rounded text-sm font-bold">-</button>
-                <span class="text-sm font-semibold">${item.quantity}</span>
-                <button onclick="updateQty(${idx}, 1)" class="w-6 h-6 bg-slate-200 rounded text-sm font-bold">+</button>
+                <button onclick="updateQty(${idx}, -1)" class="w-7 h-7 bg-slate-200 rounded font-bold hover:bg-slate-300">-</button>
+                <span class="w-6 text-center font-semibold">${item.quantity}</span>
+                <button onclick="updateQty(${idx}, 1)" class="w-7 h-7 bg-slate-200 rounded font-bold hover:bg-slate-300">+</button>
             </div>
         </div>
     `).join('');
@@ -244,8 +323,11 @@ async function checkout() {
         });
         const json = await res.json();
         if (!res.ok) throw new Error(json.message || 'Transaksi gagal');
+
         notify('Transaksi sukses! Invoice: ' + json.data.invoice_number);
-        cart = new Array();
+        showReceiptModal(json.data);
+
+        cart = [];
         renderCart();
         await fetchProducts();
     } catch (e) {
@@ -254,6 +336,34 @@ async function checkout() {
         btn.disabled = false;
         btn.textContent = 'Bayar & Cetak Struk';
     }
+}
+
+function showReceiptModal(order) {
+    document.getElementById('rec-invoice').textContent = order.invoice_number;
+    document.getElementById('rec-date').textContent = new Date(order.created_at || Date.now()).toLocaleString('id-ID');
+    document.getElementById('rec-cashier').textContent = currentUser ? currentUser.name : 'Kasir';
+    document.getElementById('rec-method').textContent = order.payment_method;
+    document.getElementById('rec-total').textContent = rupiah(order.total_amount);
+
+    document.getElementById('rec-items').innerHTML = (order.items || []).map(item => `
+        <div class="flex justify-between text-xs">
+            <div>
+                <p class="font-semibold">${item.product ? item.product.name : 'Produk'}</p>
+                <p class="text-slate-500">${item.quantity} x ${rupiah(item.unit_price)}</p>
+            </div>
+            <span class="font-semibold">${rupiah(item.subtotal)}</span>
+        </div>
+    `).join('');
+
+    const modal = document.getElementById('modal-receipt');
+    modal.classList.remove('hidden');
+    modal.classList.add('flex');
+}
+
+function closeReceiptModal() {
+    const modal = document.getElementById('modal-receipt');
+    modal.classList.add('hidden');
+    modal.classList.remove('flex');
 }
 
 async function createCategory(e) {

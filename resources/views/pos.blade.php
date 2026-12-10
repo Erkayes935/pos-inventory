@@ -57,6 +57,7 @@
             </form>
         </div>
     </div>
+
     <div id="app-screen" class="hidden">
         <nav class="bg-indigo-700 text-white shadow-md">
             <div class="max-w-7xl mx-auto px-4 py-4 flex flex-wrap justify-between items-center gap-3">
@@ -76,9 +77,14 @@
         <main class="max-w-7xl mx-auto px-4 py-6">
             <div id="tab-pos" class="grid grid-cols-1 lg:grid-cols-3 gap-6">
                 <div class="lg:col-span-2 bg-white p-5 rounded-xl shadow-sm">
-                    <div class="flex justify-between items-center mb-4">
+                    <div class="flex flex-wrap justify-between items-center gap-2 mb-4">
                         <h2 class="text-lg font-bold text-slate-700">Pilih Produk</h2>
-                        <input type="text" id="search-input" oninput="fetchProducts(this.value)" placeholder="Cari nama / SKU..." class="border rounded-lg px-3 py-1.5 text-sm w-60">
+                        <div class="flex flex-wrap gap-2">
+                            <select id="filter-category" onchange="renderPosProducts()" class="border rounded-lg px-3 py-1.5 text-sm bg-white">
+                                <option value="">Semua Kategori</option>
+                            </select>
+                            <input type="text" id="search-input" oninput="renderPosProducts()" placeholder="Cari nama / SKU..." class="border rounded-lg px-3 py-1.5 text-sm w-52">
+                        </div>
                     </div>
                     <div id="pos-product-list" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4"></div>
                 </div>
@@ -103,7 +109,6 @@
                     </div>
                 </div>
             </div>
-
             <div id="tab-inventory" class="hidden space-y-6">
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
                     <div class="bg-white p-5 rounded-xl shadow-sm">
@@ -149,12 +154,73 @@
                         <ul id="rep-top" class="divide-y text-sm"></ul>
                     </div>
                     <div class="bg-white p-5 rounded-xl shadow-sm">
-                        <h3 class="font-bold text-red-600 mb-3">Peringatan Stok Menipis (&le; 5)</h3>
+                        <h3 class="font-bold text-red-600 mb-3">Peringatan Stok Menipis (≤ 5)</h3>
                         <ul id="rep-low" class="divide-y text-sm"></ul>
                     </div>
                 </div>
             </div>
         </main>
+    </div>
+
+    <div id="modal-edit-product" class="hidden fixed inset-0 bg-black/50 items-center justify-center z-50 px-4">
+        <div class="bg-white rounded-xl p-6 w-full max-w-md shadow-xl">
+            <h3 class="text-lg font-bold text-slate-800 mb-4">Edit Data Produk</h3>
+            <form onsubmit="updateProduct(event)" class="space-y-3">
+                <input type="hidden" id="edit-prod-id">
+                <div>
+                    <label class="text-xs font-semibold text-slate-600">Kategori</label>
+                    <select id="edit-prod-cat" required class="w-full border rounded-lg px-3 py-2 text-sm mt-1"></select>
+                </div>
+                <div>
+                    <label class="text-xs font-semibold text-slate-600">Kode SKU</label>
+                    <input type="text" id="edit-prod-sku" required class="w-full border rounded-lg px-3 py-2 text-sm mt-1">
+                </div>
+                <div>
+                    <label class="text-xs font-semibold text-slate-600">Nama Produk</label>
+                    <input type="text" id="edit-prod-name" required class="w-full border rounded-lg px-3 py-2 text-sm mt-1">
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="text-xs font-semibold text-slate-600">Harga Jual</label>
+                        <input type="number" id="edit-prod-price" required class="w-full border rounded-lg px-3 py-2 text-sm mt-1">
+                    </div>
+                    <div>
+                        <label class="text-xs font-semibold text-slate-600">Stok</label>
+                        <input type="number" id="edit-prod-stock" required class="w-full border rounded-lg px-3 py-2 text-sm mt-1">
+                    </div>
+                </div>
+                <div class="flex justify-end gap-2 pt-3">
+                    <button type="button" onclick="closeEditModal()" class="px-4 py-2 text-sm bg-slate-200 hover:bg-slate-300 rounded-lg font-medium">Batal</button>
+                    <button type="submit" class="px-4 py-2 text-sm bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg font-semibold">Simpan Perubahan</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div id="modal-receipt" class="hidden fixed inset-0 bg-black/50 items-center justify-center z-50 px-4">
+        <div class="bg-white rounded-xl p-6 w-full max-w-sm shadow-xl font-mono text-sm">
+            <div class="text-center border-b border-dashed pb-3 mb-3">
+                <h3 class="font-bold text-base uppercase">POS & INVENTORY</h3>
+                <p class="text-xs text-slate-500" id="rec-invoice">INV-0000</p>
+                <p class="text-xs text-slate-500" id="rec-date">-</p>
+                <p class="text-xs text-slate-500">Kasir: <span id="rec-cashier">-</span></p>
+            </div>
+            <div id="rec-items" class="space-y-2 border-b border-dashed pb-3 mb-3 max-h-60 overflow-y-auto"></div>
+            <div class="space-y-1 text-xs">
+                <div class="flex justify-between text-slate-600">
+                    <span>Metode Bayar</span>
+                    <span id="rec-method" class="uppercase font-semibold">-</span>
+                </div>
+                <div class="flex justify-between font-bold text-sm pt-1">
+                    <span>TOTAL BAYAR</span>
+                    <span id="rec-total">Rp 0</span>
+                </div>
+            </div>
+            <div class="mt-5 flex gap-2 font-sans">
+                <button type="button" onclick="window.print()" class="w-1/2 py-2 bg-slate-800 hover:bg-slate-900 text-white rounded-lg text-xs font-semibold">Cetak Struk</button>
+                <button type="button" onclick="closeReceiptModal()" class="w-1/2 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-semibold">Selesai</button>
+            </div>
+        </div>
     </div>
 
     <script src="/js/pos.js"></script>
