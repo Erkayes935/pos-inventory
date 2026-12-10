@@ -28,6 +28,10 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::apiResource('categories', CategoryController::class)->except(['index']);
         Route::apiResource('products', ProductController::class)->except(['index', 'show']);
         Route::post('products/{product}/restock', [ProductController::class, 'addStock']);
+
+        // Laporan, Export Excel/CSV & Log Mutasi Stok
         Route::get('reports/summary', [ReportController::class, 'summary']);
+        Route::get('reports/export', [ReportController::class, 'export']);
+        Route::get('reports/stock-movements', [ReportController::class, 'stockMovements']);
     });
 });

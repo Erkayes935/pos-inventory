@@ -594,19 +594,87 @@ async function restockProduct(id, name) {
     } else notify(json.message || 'Akses ditolak', true);
 }
 
+function resetReportFilter() {
+    document.getElementById('rep-start').value = '';
+    document.getElementById('rep-end').value = '';
+    fetchReport();
+}
+
 async function fetchReport() {
-    const res = await fetch('/api/reports/summary', { headers: authHeaders() });
-    const json = await res.json();
-    if (!res.ok) return notify(json.message || 'Akses ditolak', true);
+    const start = document.getElementById('rep-start')?.value || '';
+    const end = document.getElementById('rep-end')?.value || '';
+    const params = (start && end) ? `?start_date=${start}&end_date=${end}` : '';
+
+    const [resSummary, resMovements] = await Promise.all([
+        fetch('/api/reports/summary' + params, { headers: authHeaders() }),
+        fetch('/api/reports/stock-movements', { headers: authHeaders() })
+    ]);
+
+    const json = await resSummary.json();
+    if (!resSummary.ok) return notify(json.message || 'Akses ditolak', true);
+
     const d = json.data;
     document.getElementById('rep-revenue').textContent = rupiah(d.total_revenue);
     document.getElementById('rep-tx').textContent = d.total_transactions + ' Transaksi';
-    document.getElementById('rep-top').innerHTML = d.top_products.map(i =>
-        `<li class="py-2.5 flex justify-between"><span>${i.product ? i.product.name : '-'}</span><span class="font-bold text-indigo-600">${i.total_sold} terjual</span></li>`
-    ).join('');
-    document.getElementById('rep-low').innerHTML = d.low_stock_alerts.map(i =>
-        `<li class="py-2.5 flex justify-between"><span>${i.name} (${i.sku})</span><span class="bg-red-100 text-red-700 px-2 py-0.5 rounded text-xs font-bold">Sisa: ${i.stock}</span></li>`
-    ).join('');
+    document.getElementById('rep-top').innerHTML = d.top_products.length
+        ? d.top_products.map(i => `<li class="py-2.5 flex justify-between"><span>${i.product ? i.product.name : '-'}</span><span class="font-bold text-indigo-600">${i.total_sold} terjual</span></li>`).join('')
+        : '<li class="py-4 text-center text-slate-400">Belum ada data penjualan.</li>';
+
+    document.getElementById('rep-low').innerHTML = d.low_stock_alerts.length
+        ? d.low_stock_alerts.map(i => `<li class="py-2.5 flex justify-between"><span>${i.name} (${i.sku})</span><span class="bg-red-100 text-red-700 px-2 py-0.5 rounded text-xs font-bold">Sisa: ${i.stock}</span></li>`).join('')
+        : '<li class="py-4 text-center text-slate-400">Semua stok aman.</li>';
+
+    if (resMovements.ok) {
+        const movJson = await resMovements.json();
+        const movList = movJson.data || [];
+        document.getElementById('rep-movements').innerHTML = movList.length
+            ? movList.map(m => {
+                const isIn = m.type === 'in';
+                return `
+                <div class="py-2.5 flex flex-wrap justify-between items-center gap-2">
+                    <div>
+                        <span class="px-2 py-0.5 rounded text-xs font-bold mr-2 ${isIn ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'}">
+                            ${isIn ? '+ MASUK' : '- KELUAR'} (${m.quantity})
+                        </span>
+                        <span class="font-semibold text-slate-800">${m.product ? m.product.name : 'Produk Dihapus'}</span>
+                        <span class="text-xs text-slate-500 ml-2">${m.note || ''}</span>
+                    </div>
+                    <span class="text-xs text-slate-400">${new Date(m.created_at).toLocaleString('id-ID')}</span>
+                </div>`;
+            }).join('')
+            : '<p class="py-4 text-center text-slate-400">Belum ada mutasi stok.</p>';
+    }
+}
+
+async function downloadReport(format) {
+    const start = document.getElementById('rep-start')?.value || '';
+    const end = document.getElementById('rep-end')?.value || '';
+    const query = new URLSearchParams({ format });
+    if (start && end) {
+        query.append('start_date', start);
+        query.append('end_date', end);
+    }
+
+    try {
+        const res = await fetch('/api/reports/export?' + query.toString(), {
+            headers: { 'Authorization': 'Bearer ' + authToken }
+        });
+        if (!res.ok) throw new Error('Gagal mengunduh laporan');
+
+        const blob = await res.blob();
+        const url = window.URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `laporan-penjualan-${new Date().toISOString().slice(0, 10)}.${format}`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        window.URL.revokeObjectURL(url);
+        notify(`Laporan ${format.toUpperCase()} berhasil diunduh!`);
+    } catch (e) {
+        notify(e.message, true);
+    }
 }
 
 initApp();
+

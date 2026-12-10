@@ -164,7 +164,26 @@
                 </div>
             </div>
 
-            <div id="tab-report" class="hidden space-y-6">
+                        <div id="tab-report" class="hidden space-y-6">
+                <div class="bg-white p-5 rounded-xl shadow-sm flex flex-wrap justify-between items-end gap-4">
+                    <div class="flex flex-wrap items-end gap-3">
+                        <div>
+                            <label class="text-xs font-semibold text-slate-600 block">Dari Tanggal</label>
+                            <input type="date" id="rep-start" class="border rounded-lg px-3 py-1.5 text-sm mt-1">
+                        </div>
+                        <div>
+                            <label class="text-xs font-semibold text-slate-600 block">Sampai Tanggal</label>
+                            <input type="date" id="rep-end" class="border rounded-lg px-3 py-1.5 text-sm mt-1">
+                        </div>
+                        <button onclick="fetchReport()" class="bg-indigo-600 hover:bg-indigo-700 text-white text-sm px-4 py-1.5 rounded-lg font-semibold">Terapkan Filter</button>
+                        <button onclick="resetReportFilter()" class="bg-slate-200 hover:bg-slate-300 text-slate-700 text-sm px-3 py-1.5 rounded-lg font-medium">Reset</button>
+                    </div>
+                    <div class="flex gap-2">
+                        <button onclick="downloadReport('xls')" class="bg-emerald-600 hover:bg-emerald-700 text-white text-sm px-4 py-1.5 rounded-lg font-semibold">Export Excel (.xls)</button>
+                        <button onclick="downloadReport('csv')" class="bg-slate-800 hover:bg-slate-900 text-white text-sm px-4 py-1.5 rounded-lg font-semibold">Export CSV</button>
+                    </div>
+                </div>
+
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
                     <div class="bg-white p-6 rounded-xl shadow-sm border-l-4 border-indigo-600">
                         <p class="text-sm text-slate-500">Total Pendapatan (Omzet)</p>
@@ -175,6 +194,7 @@
                         <p id="rep-tx" class="text-3xl font-bold text-slate-800 mt-1">0 Transaksi</p>
                     </div>
                 </div>
+
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
                     <div class="bg-white p-5 rounded-xl shadow-sm">
                         <h3 class="font-bold text-slate-700 mb-3">Produk Terlaris</h3>
@@ -184,6 +204,11 @@
                         <h3 class="font-bold text-red-600 mb-3">Peringatan Stok Menipis (≤ 5)</h3>
                         <ul id="rep-low" class="divide-y text-sm"></ul>
                     </div>
+                </div>
+
+                <div class="bg-white p-5 rounded-xl shadow-sm">
+                    <h3 class="font-bold text-slate-700 mb-3">Log Riwayat Mutasi Stok (50 Terakhir)</h3>
+                    <div id="rep-movements" class="divide-y text-sm max-h-96 overflow-y-auto"></div>
                 </div>
             </div>
         </main>
