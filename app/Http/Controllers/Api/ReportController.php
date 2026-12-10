@@ -166,16 +166,19 @@ class ReportController extends Controller
     }
 
 
-    public function stockMovements()
+    public function stockMovements(Request $request)
     {
-        $movements = StockMovement::with('product:id,sku,name')
-            ->latest()
-            ->limit(50)
-            ->get();
+        $type = $request->query('type');
+
+        $query = StockMovement::with('product:id,sku,name')->latest();
+
+        if (in_array($type, ['in', 'out'])) {
+            $query->where('type', $type);
+        }
 
         return response()->json([
             'status' => 'success',
-            'data' => $movements
+            'data' => $query->paginate(10)
         ]);
     }
 }

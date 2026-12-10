@@ -12,13 +12,22 @@ use Illuminate\Support\Str;
 
 class OrderController extends Controller
 {
-    public function index()
+    public function index(Request $request)
     {
-        $orders = Order::with(['items.product', 'user'])->latest()->get();
+        $search = $request->query('search');
+
+        $query = Order::with(['items.product', 'user'])->latest();
+
+        if ($search) {
+            $query->where(function ($q) use ($search) {
+                $q->where('invoice_number', 'ILIKE', "%{$search}%")
+                ->orWhereHas('user', fn ($u) => $u->where('name', 'ILIKE', "%{$search}%"));
+            });
+        }
 
         return response()->json([
             'status' => 'success',
-            'data' => $orders
+            'data' => $query->paginate(10)
         ]);
     }
 

@@ -460,31 +460,31 @@ async function checkout() {
         btn.textContent = 'Bayar & Cetak Struk';
     }
 }
-async function fetchOrders() {
-    const res = await fetch('/api/orders', { headers: authHeaders() });
+async function fetchOrders(page = 1) {
+    const keyword = document.getElementById('search-invoice')?.value || '';
+    const params = new URLSearchParams({ page });
+    if (keyword) params.append('search', keyword);
+
+    const res = await fetch('/api/orders?' + params.toString(), { headers: authHeaders() });
     if (!res.ok) return;
     const json = await res.json();
-    orders = json.data || [];
+    const paginated = json.data;
+    orders = paginated.data || [];
+
     renderOrdersList();
+    renderPagination('orders-pagination', paginated, 'fetchOrders');
 }
 
 function renderOrdersList() {
     const container = document.getElementById('orders-list');
     if (!container) return;
-    const keyword = (document.getElementById('search-invoice')?.value || '').toLowerCase();
 
-    const filtered = orders.filter(o => {
-        const inv = (o.invoice_number || '').toLowerCase();
-        const cashier = (o.user?.name || '').toLowerCase();
-        return inv.includes(keyword) || cashier.includes(keyword);
-    });
-
-    if (filtered.length === 0) {
+    if (orders.length === 0) {
         container.innerHTML = '<p class="text-sm text-slate-400 py-8 text-center">Belum ada riwayat transaksi.</p>';
         return;
     }
 
-    container.innerHTML = filtered.map(o => `
+    container.innerHTML = orders.map(o => `
         <div class="py-3.5 flex flex-wrap justify-between items-center gap-3 text-sm">
             <div>
                 <div class="flex items-center gap-2">
@@ -540,6 +540,25 @@ function closeReceiptModal() {
     modal.classList.remove('flex');
 }
 
+function renderPagination(containerId, paginatedData, fnName) {
+    const container = document.getElementById(containerId);
+    if (!container) return;
+
+    const { current_page, last_page, total } = paginatedData;
+    if (!total || last_page <= 1) {
+        container.innerHTML = total ? `<span>Total: <b>${total}</b> data</span><span></span>` : '';
+        return;
+    }
+
+    container.innerHTML = `
+        <span>Halaman <b>${current_page}</b> dari <b>${last_page}</b> (Total ${total} data)</span>
+        <div class="flex gap-2">
+            <button onclick="${fnName}(${current_page - 1})" ${current_page <= 1 ? 'disabled' : ''} class="px-3 py-1 rounded border bg-white hover:bg-slate-100 disabled:opacity-40 font-semibold">Prev</button>
+            <button onclick="${fnName}(${current_page + 1})" ${current_page >= last_page ? 'disabled' : ''} class="px-3 py-1 rounded border bg-white hover:bg-slate-100 disabled:opacity-40 font-semibold">Next</button>
+        </div>
+    `;
+}
+
 async function createCategory(e) {
     e.preventDefault();
     const res = await fetch('/api/categories', {
@@ -593,7 +612,6 @@ async function restockProduct(id, name) {
         await fetchProducts();
     } else notify(json.message || 'Akses ditolak', true);
 }
-
 function resetReportFilter() {
     document.getElementById('rep-start').value = '';
     document.getElementById('rep-end').value = '';
@@ -605,11 +623,7 @@ async function fetchReport() {
     const end = document.getElementById('rep-end')?.value || '';
     const params = (start && end) ? `?start_date=${start}&end_date=${end}` : '';
 
-    const [resSummary, resMovements] = await Promise.all([
-        fetch('/api/reports/summary' + params, { headers: authHeaders() }),
-        fetch('/api/reports/stock-movements', { headers: authHeaders() })
-    ]);
-
+    const resSummary = await fetch('/api/reports/summary' + params, { headers: authHeaders() });
     const json = await resSummary.json();
     if (!resSummary.ok) return notify(json.message || 'Akses ditolak', true);
 
@@ -624,26 +638,39 @@ async function fetchReport() {
         ? d.low_stock_alerts.map(i => `<li class="py-2.5 flex justify-between"><span>${i.name} (${i.sku})</span><span class="bg-red-100 text-red-700 px-2 py-0.5 rounded text-xs font-bold">Sisa: ${i.stock}</span></li>`).join('')
         : '<li class="py-4 text-center text-slate-400">Semua stok aman.</li>';
 
-    if (resMovements.ok) {
-        const movJson = await resMovements.json();
-        const movList = movJson.data || [];
-        document.getElementById('rep-movements').innerHTML = movList.length
-            ? movList.map(m => {
-                const isIn = m.type === 'in';
-                return `
-                <div class="py-2.5 flex flex-wrap justify-between items-center gap-2">
-                    <div>
-                        <span class="px-2 py-0.5 rounded text-xs font-bold mr-2 ${isIn ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'}">
-                            ${isIn ? '+ MASUK' : '- KELUAR'} (${m.quantity})
-                        </span>
-                        <span class="font-semibold text-slate-800">${m.product ? m.product.name : 'Produk Dihapus'}</span>
-                        <span class="text-xs text-slate-500 ml-2">${m.note || ''}</span>
-                    </div>
-                    <span class="text-xs text-slate-400">${new Date(m.created_at).toLocaleString('id-ID')}</span>
-                </div>`;
-            }).join('')
-            : '<p class="py-4 text-center text-slate-400">Belum ada mutasi stok.</p>';
-    }
+    await fetchMovements(1);
+}
+
+async function fetchMovements(page = 1) {
+    const type = document.getElementById('movement-type')?.value || '';
+    const params = new URLSearchParams({ page });
+    if (type) params.append('type', type);
+
+    const res = await fetch('/api/reports/stock-movements?' + params.toString(), { headers: authHeaders() });
+    if (!res.ok) return;
+
+    const json = await res.json();
+    const paginated = json.data;
+    const movList = paginated.data || [];
+
+    document.getElementById('rep-movements').innerHTML = movList.length
+        ? movList.map(m => {
+            const isIn = m.type === 'in';
+            return `
+            <div class="py-2.5 flex flex-wrap justify-between items-center gap-2">
+                <div>
+                    <span class="px-2 py-0.5 rounded text-xs font-bold mr-2 ${isIn ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'}">
+                        ${isIn ? '+ MASUK' : '- KELUAR'} (${m.quantity})
+                    </span>
+                    <span class="font-semibold text-slate-800">${m.product ? m.product.name : 'Produk Dihapus'}</span>
+                    <span class="text-xs text-slate-500 ml-2">${m.note || ''}</span>
+                </div>
+                <span class="text-xs text-slate-400">${new Date(m.created_at).toLocaleString('id-ID')}</span>
+            </div>`;
+        }).join('')
+        : '<p class="py-4 text-center text-slate-400">Belum ada mutasi stok.</p>';
+
+    renderPagination('movements-pagination', paginated, 'fetchMovements');
 }
 
 async function downloadReport(format) {
@@ -677,4 +704,3 @@ async function downloadReport(format) {
 }
 
 initApp();
-

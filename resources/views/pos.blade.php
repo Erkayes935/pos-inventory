@@ -124,12 +124,12 @@
                 <div class="bg-white p-5 rounded-xl shadow-sm">
                     <div class="flex flex-wrap justify-between items-center gap-2 mb-4">
                         <h2 class="text-lg font-bold text-slate-700">Riwayat Transaksi</h2>
-                        <input type="text" id="search-invoice" oninput="renderOrdersList()" placeholder="Cari No. Invoice / Kasir..." class="border rounded-lg px-3 py-1.5 text-sm w-64">
+                        <input type="text" id="search-invoice" oninput="fetchOrders(1)" placeholder="Cari No. Invoice / Kasir..." class="border rounded-lg px-3 py-1.5 text-sm w-64">
                     </div>
                     <div id="orders-list" class="divide-y"></div>
+                    <div id="orders-pagination" class="flex justify-between items-center pt-4 mt-4 border-t text-xs text-slate-600"></div>
                 </div>
             </div>
-
             <div id="tab-inventory" class="hidden space-y-6">
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
                     <div class="bg-white p-5 rounded-xl shadow-sm">
@@ -164,7 +164,7 @@
                 </div>
             </div>
 
-                        <div id="tab-report" class="hidden space-y-6">
+            <div id="tab-report" class="hidden space-y-6">
                 <div class="bg-white p-5 rounded-xl shadow-sm flex flex-wrap justify-between items-end gap-4">
                     <div class="flex flex-wrap items-end gap-3">
                         <div>
@@ -207,9 +207,18 @@
                 </div>
 
                 <div class="bg-white p-5 rounded-xl shadow-sm">
-                    <h3 class="font-bold text-slate-700 mb-3">Log Riwayat Mutasi Stok (50 Terakhir)</h3>
-                    <div id="rep-movements" class="divide-y text-sm max-h-96 overflow-y-auto"></div>
+                    <div class="flex flex-wrap justify-between items-center gap-2 mb-3">
+                        <h3 class="font-bold text-slate-700">Log Riwayat Mutasi Stok</h3>
+                        <select id="movement-type" onchange="fetchMovements(1)" class="border rounded-lg px-3 py-1.5 text-sm bg-white">
+                            <option value="">Semua Tipe</option>
+                            <option value="in">Stok Masuk (+ IN)</option>
+                            <option value="out">Stok Keluar (- OUT)</option>
+                        </select>
+                    </div>
+                    <div id="rep-movements" class="divide-y text-sm"></div>
+                    <div id="movements-pagination" class="flex justify-between items-center pt-4 mt-4 border-t text-xs text-slate-600"></div>
                 </div>
+
             </div>
         </main>
     </div>
