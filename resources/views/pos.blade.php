@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>POS & Inventory System</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-100 text-slate-800 font-sans">
+
+    <div id="alert-box" class="hidden fixed top-4 right-4 z-50 max-w-md shadow-lg">
+        <div id="alert-content" class="border px-4 py-3 rounded-lg text-sm font-medium"></div>
+    </div>
+
+    <div id="auth-screen" class="min-h-screen flex items-center justify-center px-4">
+        <div class="bg-white p-8 rounded-2xl shadow-md w-full max-w-md">
+            <div class="text-center mb-6">
+                <h1 class="text-2xl font-bold text-indigo-700">POS & Inventory</h1>
+                <p class="text-sm text-slate-500 mt-1">Masuk untuk mulai mengelola toko atau kasir</p>
+            </div>
+            <div class="flex border-b mb-5 text-sm font-semibold">
+                <button onclick="toggleAuthMode('login')" id="tab-auth-login" class="w-1/2 py-2 border-b-2 border-indigo-600 text-indigo-700">Login</button>
+                <button onclick="toggleAuthMode('register')" id="tab-auth-register" class="w-1/2 py-2 text-slate-400">Daftar Akun Baru</button>
+            </div>
+            <form id="form-login" onsubmit="handleLogin(event)" class="space-y-4">
+                <div>
+                    <label class="text-xs font-semibold text-slate-600">Email</label>
+                    <input type="email" id="login-email" required placeholder="admin@toko.com" class="w-full border rounded-lg px-3 py-2 text-sm mt-1">
+                </div>
+                <div>
+                    <label class="text-xs font-semibold text-slate-600">Password</label>
+                    <input type="password" id="login-password" required placeholder="Minimal 6 karakter" class="w-full border rounded-lg px-3 py-2 text-sm mt-1">
+                </div>
+                <button type="submit" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2.5 rounded-lg text-sm">Masuk Sekarang</button>
+            </form>
+            <form id="form-register" onsubmit="handleRegister(event)" class="hidden space-y-4">
+                <div>
+                    <label class="text-xs font-semibold text-slate-600">Nama Lengkap</label>
+                    <input type="text" id="reg-name" required placeholder="Budi Santoso" class="w-full border rounded-lg px-3 py-2 text-sm mt-1">
+                </div>
+                <div>
+                    <label class="text-xs font-semibold text-slate-600">Email</label>
+                    <input type="email" id="reg-email" required placeholder="budi@toko.com" class="w-full border rounded-lg px-3 py-2 text-sm mt-1">
+                </div>
+                <div>
+                    <label class="text-xs font-semibold text-slate-600">Password</label>
+                    <input type="password" id="reg-password" required placeholder="Minimal 6 karakter" class="w-full border rounded-lg px-3 py-2 text-sm mt-1">
+                </div>
+                <div>
+                    <label class="text-xs font-semibold text-slate-600">Peran (Role)</label>
+                    <select id="reg-role" class="w-full border rounded-lg px-3 py-2 text-sm mt-1">
+                        <option value="admin">Admin (Akses Penuh)</option>
+                        <option value="cashier">Kasir (Hanya Transaksi POS)</option>
+                    </select>
+                </div>
+                <button type="submit" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2.5 rounded-lg text-sm">Buat Akun & Masuk</button>
+            </form>
+        </div>
+    </div>
+    <div id="app-screen" class="hidden">
+        <nav class="bg-indigo-700 text-white shadow-md">
+            <div class="max-w-7xl mx-auto px-4 py-4 flex flex-wrap justify-between items-center gap-3">
+                <div class="flex items-center space-x-2">
+                    <span class="text-xl font-bold tracking-wide">POS & Inventory</span>
+                    <span id="user-badge" class="text-xs bg-indigo-500 px-2.5 py-0.5 rounded-full font-medium"></span>
+                </div>
+                <div class="flex items-center space-x-2">
+                    <button onclick="switchTab('pos')" id="btn-pos" class="bg-white text-indigo-700 font-semibold px-4 py-1.5 rounded-lg text-sm">Kasir (POS)</button>
+                    <button onclick="switchTab('inventory')" id="btn-inventory" class="text-indigo-100 hover:bg-indigo-600 px-4 py-1.5 rounded-lg text-sm">Stok & Produk</button>
+                    <button onclick="switchTab('report')" id="btn-report" class="text-indigo-100 hover:bg-indigo-600 px-4 py-1.5 rounded-lg text-sm">Laporan</button>
+                    <button onclick="handleLogout()" class="bg-red-500 hover:bg-red-600 text-white px-3 py-1.5 rounded-lg text-sm font-semibold ml-2">Logout</button>
+                </div>
+            </div>
+        </nav>
+
+        <main class="max-w-7xl mx-auto px-4 py-6">
+            <div id="tab-pos" class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                <div class="lg:col-span-2 bg-white p-5 rounded-xl shadow-sm">
+                    <div class="flex justify-between items-center mb-4">
+                        <h2 class="text-lg font-bold text-slate-700">Pilih Produk</h2>
+                        <input type="text" id="search-input" oninput="fetchProducts(this.value)" placeholder="Cari nama / SKU..." class="border rounded-lg px-3 py-1.5 text-sm w-60">
+                    </div>
+                    <div id="pos-product-list" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4"></div>
+                </div>
+                <div class="bg-white p-5 rounded-xl shadow-sm h-fit">
+                    <h2 class="text-lg font-bold text-slate-700 border-b pb-3">Keranjang Transaksi</h2>
+                    <div id="cart-list" class="divide-y max-h-80 overflow-y-auto my-2"></div>
+                    <div class="border-t pt-4 mt-4 space-y-3">
+                        <div class="flex justify-between font-bold text-lg">
+                            <span>Total</span>
+                            <span id="cart-total" class="text-indigo-700">Rp 0</span>
+                        </div>
+                        <div>
+                            <label class="text-xs font-semibold text-slate-600">Metode Pembayaran</label>
+                            <select id="payment-method" class="w-full border rounded-lg px-3 py-2 text-sm mt-1">
+                                <option value="cash">Tunai (Cash)</option>
+                                <option value="qris">QRIS</option>
+                                <option value="debit">Kartu Debit</option>
+                                <option value="transfer">Transfer Bank</option>
+                            </select>
+                        </div>
+                        <button onclick="checkout()" id="btn-checkout" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2.5 rounded-lg">Bayar & Cetak Struk</button>
+                    </div>
+                </div>
+            </div>
+
+            <div id="tab-inventory" class="hidden space-y-6">
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <div class="bg-white p-5 rounded-xl shadow-sm">
+                        <h3 class="font-bold text-slate-700 mb-3">+ Tambah Kategori Baru</h3>
+                        <form onsubmit="createCategory(event)" class="space-y-3">
+                            <input type="text" id="cat-name" placeholder="Nama Kategori" required class="w-full border rounded-lg px-3 py-2 text-sm">
+                            <input type="text" id="cat-desc" placeholder="Deskripsi singkat" class="w-full border rounded-lg px-3 py-2 text-sm">
+                            <button type="submit" class="bg-slate-800 text-white text-sm px-4 py-2 rounded-lg font-medium">Simpan Kategori</button>
+                        </form>
+                    </div>
+                    <div class="bg-white p-5 rounded-xl shadow-sm">
+                        <h3 class="font-bold text-slate-700 mb-3">+ Tambah Produk Baru</h3>
+                        <form onsubmit="createProduct(event)" class="grid grid-cols-2 gap-3">
+                            <select id="prod-cat" required class="border rounded-lg px-3 py-2 text-sm col-span-2"></select>
+                            <input type="text" id="prod-sku" placeholder="Kode SKU" required class="border rounded-lg px-3 py-2 text-sm">
+                            <input type="text" id="prod-name" placeholder="Nama Produk" required class="border rounded-lg px-3 py-2 text-sm">
+                            <input type="number" id="prod-price" placeholder="Harga Jual" required class="border rounded-lg px-3 py-2 text-sm">
+                            <input type="number" id="prod-stock" placeholder="Stok Awal" required class="border rounded-lg px-3 py-2 text-sm">
+                            <button type="submit" class="col-span-2 bg-indigo-600 text-white text-sm px-4 py-2 rounded-lg font-medium">Simpan Produk</button>
+                        </form>
+                    </div>
+                </div>
+                <div class="bg-white p-5 rounded-xl shadow-sm">
+                    <h3 class="font-bold text-slate-700 mb-4">Daftar Inventaris Produk</h3>
+                    <div id="inventory-list" class="divide-y"></div>
+                </div>
+            </div>
+
+            <div id="tab-report" class="hidden space-y-6">
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <div class="bg-white p-6 rounded-xl shadow-sm border-l-4 border-indigo-600">
+                        <p class="text-sm text-slate-500">Total Pendapatan (Omzet)</p>
+                        <p id="rep-revenue" class="text-3xl font-bold text-slate-800 mt-1">Rp 0</p>
+                    </div>
+                    <div class="bg-white p-6 rounded-xl shadow-sm border-l-4 border-emerald-500">
+                        <p class="text-sm text-slate-500">Total Transaksi Berhasil</p>
+                        <p id="rep-tx" class="text-3xl font-bold text-slate-800 mt-1">0 Transaksi</p>
+                    </div>
+                </div>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <div class="bg-white p-5 rounded-xl shadow-sm">
+                        <h3 class="font-bold text-slate-700 mb-3">Produk Terlaris</h3>
+                        <ul id="rep-top" class="divide-y text-sm"></ul>
+                    </div>
+                    <div class="bg-white p-5 rounded-xl shadow-sm">
+                        <h3 class="font-bold text-red-600 mb-3">Peringatan Stok Menipis (&le; 5)</h3>
+                        <ul id="rep-low" class="divide-y text-sm"></ul>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <script src="/js/pos.js"></script>
+</body>
+</html>
