@@ -65,11 +65,12 @@
                     <span class="text-xl font-bold tracking-wide">POS & Inventory</span>
                     <span id="user-badge" class="text-xs bg-indigo-500 px-2.5 py-0.5 rounded-full font-medium"></span>
                 </div>
-                <div class="flex items-center space-x-2">
+                <div class="flex flex-wrap items-center gap-2">
                     <button onclick="switchTab('pos')" id="btn-pos" class="bg-white text-indigo-700 font-semibold px-4 py-1.5 rounded-lg text-sm">Kasir (POS)</button>
+                    <button onclick="switchTab('history')" id="btn-history" class="text-indigo-100 hover:bg-indigo-600 px-4 py-1.5 rounded-lg text-sm">Riwayat</button>
                     <button onclick="switchTab('inventory')" id="btn-inventory" class="text-indigo-100 hover:bg-indigo-600 px-4 py-1.5 rounded-lg text-sm">Stok & Produk</button>
                     <button onclick="switchTab('report')" id="btn-report" class="text-indigo-100 hover:bg-indigo-600 px-4 py-1.5 rounded-lg text-sm">Laporan</button>
-                    <button onclick="handleLogout()" class="bg-red-500 hover:bg-red-600 text-white px-3 py-1.5 rounded-lg text-sm font-semibold ml-2">Logout</button>
+                    <button onclick="handleLogout()" class="bg-red-500 hover:bg-red-600 text-white px-3 py-1.5 rounded-lg text-sm font-semibold ml-1">Logout</button>
                 </div>
             </div>
         </nav>
@@ -90,7 +91,7 @@
                 </div>
                 <div class="bg-white p-5 rounded-xl shadow-sm h-fit">
                     <h2 class="text-lg font-bold text-slate-700 border-b pb-3">Keranjang Transaksi</h2>
-                    <div id="cart-list" class="divide-y max-h-80 overflow-y-auto my-2"></div>
+                    <div id="cart-list" class="divide-y max-h-72 overflow-y-auto my-2"></div>
                     <div class="border-t pt-4 mt-4 space-y-3">
                         <div class="flex justify-between font-bold text-lg">
                             <span>Total</span>
@@ -98,17 +99,37 @@
                         </div>
                         <div>
                             <label class="text-xs font-semibold text-slate-600">Metode Pembayaran</label>
-                            <select id="payment-method" class="w-full border rounded-lg px-3 py-2 text-sm mt-1">
+                            <select id="payment-method" onchange="toggleCashInput()" class="w-full border rounded-lg px-3 py-2 text-sm mt-1">
                                 <option value="cash">Tunai (Cash)</option>
                                 <option value="qris">QRIS</option>
                                 <option value="debit">Kartu Debit</option>
                                 <option value="transfer">Transfer Bank</option>
                             </select>
                         </div>
+                        <div id="cash-payment-box" class="space-y-2 bg-slate-50 p-3 rounded-lg border">
+                            <div>
+                                <label class="text-xs font-semibold text-slate-600">Uang Tunai Diterima (Rp)</label>
+                                <input type="number" id="paid-amount" oninput="calculateChange()" placeholder="Masukkan nominal bayar..." class="w-full border rounded-lg px-3 py-1.5 text-sm mt-1 bg-white">
+                            </div>
+                            <div class="flex justify-between text-sm font-semibold">
+                                <span class="text-slate-600">Kembalian:</span>
+                                <span id="change-amount" class="text-emerald-600">Rp 0</span>
+                            </div>
+                        </div>
                         <button onclick="checkout()" id="btn-checkout" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2.5 rounded-lg">Bayar & Cetak Struk</button>
                     </div>
                 </div>
             </div>
+            <div id="tab-history" class="hidden space-y-6">
+                <div class="bg-white p-5 rounded-xl shadow-sm">
+                    <div class="flex flex-wrap justify-between items-center gap-2 mb-4">
+                        <h2 class="text-lg font-bold text-slate-700">Riwayat Transaksi</h2>
+                        <input type="text" id="search-invoice" oninput="renderOrdersList()" placeholder="Cari No. Invoice / Kasir..." class="border rounded-lg px-3 py-1.5 text-sm w-64">
+                    </div>
+                    <div id="orders-list" class="divide-y"></div>
+                </div>
+            </div>
+
             <div id="tab-inventory" class="hidden space-y-6">
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
                     <div class="bg-white p-5 rounded-xl shadow-sm">
@@ -131,6 +152,12 @@
                         </form>
                     </div>
                 </div>
+
+                <div class="bg-white p-5 rounded-xl shadow-sm">
+                    <h3 class="font-bold text-slate-700 mb-4">Daftar Kategori</h3>
+                    <div id="category-list" class="divide-y"></div>
+                </div>
+
                 <div class="bg-white p-5 rounded-xl shadow-sm">
                     <h3 class="font-bold text-slate-700 mb-4">Daftar Inventaris Produk</h3>
                     <div id="inventory-list" class="divide-y"></div>
@@ -161,8 +188,28 @@
             </div>
         </main>
     </div>
+    <div id="modal-edit-category" class="fixed inset-0 bg-black/50 hidden items-center justify-center z-50 px-4">
+        <div class="bg-white rounded-xl p-6 w-full max-w-md shadow-xl">
+            <h3 class="text-lg font-bold text-slate-800 mb-4">Edit Kategori</h3>
+            <form onsubmit="updateCategory(event)" class="space-y-3">
+                <input type="hidden" id="edit-cat-id">
+                <div>
+                    <label class="text-xs font-semibold text-slate-600">Nama Kategori</label>
+                    <input type="text" id="edit-cat-name" required class="w-full border rounded-lg px-3 py-2 text-sm mt-1">
+                </div>
+                <div>
+                    <label class="text-xs font-semibold text-slate-600">Deskripsi</label>
+                    <input type="text" id="edit-cat-desc" class="w-full border rounded-lg px-3 py-2 text-sm mt-1">
+                </div>
+                <div class="flex justify-end gap-2 pt-3">
+                    <button type="button" onclick="closeEditCatModal()" class="px-4 py-2 text-sm bg-slate-200 hover:bg-slate-300 rounded-lg font-medium">Batal</button>
+                    <button type="submit" class="px-4 py-2 text-sm bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg font-semibold">Simpan</button>
+                </div>
+            </form>
+        </div>
+    </div>
 
-    <div id="modal-edit-product" class="hidden fixed inset-0 bg-black/50 items-center justify-center z-50 px-4">
+    <div id="modal-edit-product" class="fixed inset-0 bg-black/50 hidden items-center justify-center z-50 px-4">
         <div class="bg-white rounded-xl p-6 w-full max-w-md shadow-xl">
             <h3 class="text-lg font-bold text-slate-800 mb-4">Edit Data Produk</h3>
             <form onsubmit="updateProduct(event)" class="space-y-3">
@@ -197,7 +244,7 @@
         </div>
     </div>
 
-    <div id="modal-receipt" class="hidden fixed inset-0 bg-black/50 items-center justify-center z-50 px-4">
+    <div id="modal-receipt" class="fixed inset-0 bg-black/50 hidden items-center justify-center z-50 px-4">
         <div class="bg-white rounded-xl p-6 w-full max-w-sm shadow-xl font-mono text-sm">
             <div class="text-center border-b border-dashed pb-3 mb-3">
                 <h3 class="font-bold text-base uppercase">POS & INVENTORY</h3>
@@ -212,8 +259,16 @@
                     <span id="rec-method" class="uppercase font-semibold">-</span>
                 </div>
                 <div class="flex justify-between font-bold text-sm pt-1">
-                    <span>TOTAL BAYAR</span>
+                    <span>TOTAL</span>
                     <span id="rec-total">Rp 0</span>
+                </div>
+                <div class="flex justify-between text-slate-600">
+                    <span>Tunai / Bayar</span>
+                    <span id="rec-paid">Rp 0</span>
+                </div>
+                <div class="flex justify-between text-slate-600">
+                    <span>Kembalian</span>
+                    <span id="rec-change">Rp 0</span>
                 </div>
             </div>
             <div class="mt-5 flex gap-2 font-sans">

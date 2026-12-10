@@ -2,6 +2,7 @@ let authToken = localStorage.getItem('pos_token') || '';
 let currentUser = JSON.parse(localStorage.getItem('pos_user') || 'null');
 let products = [];
 let categories = [];
+let orders = [];
 let cart = [];
 
 const rupiah = (n) => 'Rp ' + Number(n).toLocaleString('id-ID');
@@ -115,10 +116,11 @@ function initApp() {
     fetchCategories();
     fetchProducts();
     renderCart();
+    toggleCashInput();
 }
 
 function switchTab(tabName) {
-    ['pos', 'inventory', 'report'].forEach(t => {
+    ['pos', 'history', 'inventory', 'report'].forEach(t => {
         document.getElementById('tab-' + t).classList.toggle('hidden', t !== tabName);
         const btn = document.getElementById('btn-' + t);
         if (!btn.classList.contains('hidden')) {
@@ -127,9 +129,9 @@ function switchTab(tabName) {
                 : 'text-indigo-100 hover:bg-indigo-600 px-4 py-1.5 rounded-lg text-sm';
         }
     });
+    if (tabName === 'history') fetchOrders();
     if (tabName === 'report') fetchReport();
 }
-
 async function fetchCategories() {
     const res = await fetch('/api/categories', { headers: authHeaders() });
     if (res.status === 401) return handleLogout();
@@ -140,6 +142,83 @@ async function fetchCategories() {
     document.getElementById('prod-cat').innerHTML = '<option value="">-- Pilih Kategori --</option>' + options;
     document.getElementById('filter-category').innerHTML = '<option value="">Semua Kategori</option>' + options;
     document.getElementById('edit-prod-cat').innerHTML = options;
+    renderCategoryList();
+}
+
+function renderCategoryList() {
+    const container = document.getElementById('category-list');
+    if (!container) return;
+    if (categories.length === 0) {
+        container.innerHTML = '<p class="text-sm text-slate-400 py-4 text-center">Belum ada kategori.</p>';
+        return;
+    }
+    container.innerHTML = categories.map(c => `
+        <div class="py-3 flex flex-wrap justify-between items-center gap-2 text-sm">
+            <div>
+                <span class="font-bold text-slate-800">${c.name}</span>
+                <span class="text-slate-400 ml-2">${c.description || ''}</span>
+            </div>
+            <div class="flex items-center gap-2">
+                <button onclick="openEditCatModal(${c.id})" class="bg-amber-500 hover:bg-amber-600 text-white text-xs px-3 py-1.5 rounded-lg font-semibold">Edit</button>
+                <button onclick="deleteCategory(${c.id}, '${c.name.replace(/'/g, "\\'")}')" class="bg-red-500 hover:bg-red-600 text-white text-xs px-3 py-1.5 rounded-lg font-semibold">Hapus</button>
+            </div>
+        </div>
+    `).join('');
+}
+
+function openEditCatModal(catId) {
+    const c = categories.find(item => item.id === catId);
+    if (!c) return;
+    document.getElementById('edit-cat-id').value = c.id;
+    document.getElementById('edit-cat-name').value = c.name;
+    document.getElementById('edit-cat-desc').value = c.description || '';
+    const modal = document.getElementById('modal-edit-category');
+    modal.classList.remove('hidden');
+    modal.classList.add('flex');
+}
+
+function closeEditCatModal() {
+    const modal = document.getElementById('modal-edit-category');
+    modal.classList.add('hidden');
+    modal.classList.remove('flex');
+}
+
+async function updateCategory(e) {
+    e.preventDefault();
+    const id = document.getElementById('edit-cat-id').value;
+    const res = await fetch(`/api/categories/${id}`, {
+        method: 'PUT',
+        headers: authHeaders(),
+        body: JSON.stringify({
+            name: document.getElementById('edit-cat-name').value,
+            description: document.getElementById('edit-cat-desc').value
+        })
+    });
+    const json = await res.json();
+    if (res.ok) {
+        notify(json.message || 'Kategori diperbarui');
+        closeEditCatModal();
+        await fetchCategories();
+        await fetchProducts();
+    } else {
+        notify(json.message || 'Gagal memperbarui kategori', true);
+    }
+}
+
+async function deleteCategory(id, name) {
+    if (!confirm(`Yakin ingin menghapus kategori "${name}"?`)) return;
+    const res = await fetch(`/api/categories/${id}`, {
+        method: 'DELETE',
+        headers: authHeaders()
+    });
+    const json = await res.json();
+    if (res.ok) {
+        notify(json.message || 'Kategori dihapus');
+        await fetchCategories();
+        await fetchProducts();
+    } else {
+        notify(json.message || 'Gagal menghapus kategori (pastikan tidak ada produk di kategori ini)', true);
+    }
 }
 
 async function fetchProducts() {
@@ -200,17 +279,16 @@ function renderInventoryList() {
         </div>
     `).join('');
 }
+
 function openEditModal(productId) {
     const p = products.find(item => item.id === productId);
     if (!p) return;
-
     document.getElementById('edit-prod-id').value = p.id;
     document.getElementById('edit-prod-cat').value = p.category_id;
     document.getElementById('edit-prod-sku').value = p.sku;
     document.getElementById('edit-prod-name').value = p.name;
     document.getElementById('edit-prod-price').value = p.price;
     document.getElementById('edit-prod-stock').value = p.stock;
-
     const modal = document.getElementById('modal-edit-product');
     modal.classList.remove('hidden');
     modal.classList.add('flex');
@@ -260,7 +338,6 @@ async function deleteProduct(id, name) {
         notify(json.message || 'Gagal menghapus produk', true);
     }
 }
-
 function addToCart(productId) {
     const p = products.find(item => item.id === productId);
     if (!p || p.stock <= 0) return;
@@ -282,16 +359,21 @@ function updateQty(index, delta) {
     renderCart();
 }
 
+function getCartTotal() {
+    return cart.reduce((sum, i) => sum + (i.price * i.quantity), 0);
+}
+
 function renderCart() {
     const list = document.getElementById('cart-list');
     const totalEl = document.getElementById('cart-total');
     if (cart.length === 0) {
-        list.innerHTML = '<p class="text-sm text-slate-400 py-8 text-center">Belum ada item dipilih.</p>';
+        list.innerHTML = '<p class="text-sm text-slate-400 py-6 text-center">Belum ada item dipilih.</p>';
         totalEl.textContent = 'Rp 0';
+        calculateChange();
         return;
     }
     list.innerHTML = cart.map((item, idx) => `
-        <div class="py-3 flex justify-between items-center text-sm">
+        <div class="py-2.5 flex justify-between items-center text-sm">
             <div>
                 <p class="font-semibold text-slate-800">${item.name}</p>
                 <p class="text-xs text-slate-500">${rupiah(item.price)} x ${item.quantity}</p>
@@ -303,12 +385,51 @@ function renderCart() {
             </div>
         </div>
     `).join('');
-    const total = cart.reduce((sum, i) => sum + (i.price * i.quantity), 0);
-    totalEl.textContent = rupiah(total);
+    totalEl.textContent = rupiah(getCartTotal());
+    calculateChange();
+}
+
+function toggleCashInput() {
+    const method = document.getElementById('payment-method').value;
+    const cashBox = document.getElementById('cash-payment-box');
+    cashBox.classList.toggle('hidden', method !== 'cash');
+    calculateChange();
+}
+
+function calculateChange() {
+    const total = getCartTotal();
+    const paid = Number(document.getElementById('paid-amount')?.value || 0);
+    const changeEl = document.getElementById('change-amount');
+    if (!changeEl) return;
+
+    if (paid === 0 && total > 0) {
+        changeEl.textContent = 'Rp 0';
+        changeEl.className = 'text-slate-500';
+        return;
+    }
+
+    const diff = paid - total;
+    if (diff < 0) {
+        changeEl.textContent = 'Kurang ' + rupiah(Math.abs(diff));
+        changeEl.className = 'text-red-600 font-bold';
+    } else {
+        changeEl.textContent = rupiah(diff);
+        changeEl.className = 'text-emerald-600 font-bold';
+    }
 }
 
 async function checkout() {
     if (cart.length === 0) return;
+    const method = document.getElementById('payment-method').value;
+    const total = getCartTotal();
+    const paidInput = Number(document.getElementById('paid-amount')?.value || 0);
+    const paidAmount = method === 'cash' ? (paidInput > 0 ? paidInput : total) : total;
+
+    if (method === 'cash' && paidInput > 0 && paidInput < total) {
+        notify('Uang tunai yang diterima kurang dari total belanja!', true);
+        return;
+    }
+
     const btn = document.getElementById('btn-checkout');
     btn.disabled = true;
     btn.textContent = 'Memproses...';
@@ -317,7 +438,8 @@ async function checkout() {
             method: 'POST',
             headers: authHeaders(),
             body: JSON.stringify({
-                payment_method: document.getElementById('payment-method').value,
+                payment_method: method,
+                paid_amount: paidAmount,
                 items: cart.map(i => ({ product_id: i.product_id, quantity: i.quantity }))
             })
         });
@@ -328,6 +450,7 @@ async function checkout() {
         showReceiptModal(json.data);
 
         cart = [];
+        document.getElementById('paid-amount').value = '';
         renderCart();
         await fetchProducts();
     } catch (e) {
@@ -337,21 +460,72 @@ async function checkout() {
         btn.textContent = 'Bayar & Cetak Struk';
     }
 }
+async function fetchOrders() {
+    const res = await fetch('/api/orders', { headers: authHeaders() });
+    if (!res.ok) return;
+    const json = await res.json();
+    orders = json.data || [];
+    renderOrdersList();
+}
+
+function renderOrdersList() {
+    const container = document.getElementById('orders-list');
+    if (!container) return;
+    const keyword = (document.getElementById('search-invoice')?.value || '').toLowerCase();
+
+    const filtered = orders.filter(o => {
+        const inv = (o.invoice_number || '').toLowerCase();
+        const cashier = (o.user?.name || '').toLowerCase();
+        return inv.includes(keyword) || cashier.includes(keyword);
+    });
+
+    if (filtered.length === 0) {
+        container.innerHTML = '<p class="text-sm text-slate-400 py-8 text-center">Belum ada riwayat transaksi.</p>';
+        return;
+    }
+
+    container.innerHTML = filtered.map(o => `
+        <div class="py-3.5 flex flex-wrap justify-between items-center gap-3 text-sm">
+            <div>
+                <div class="flex items-center gap-2">
+                    <span class="font-mono font-bold text-indigo-700">${o.invoice_number}</span>
+                    <span class="text-xs uppercase bg-slate-200 px-2 py-0.5 rounded font-semibold">${o.payment_method}</span>
+                </div>
+                <p class="text-xs text-slate-500 mt-1">${new Date(o.created_at).toLocaleString('id-ID')} • Kasir: ${o.user ? o.user.name : '-'}</p>
+            </div>
+            <div class="flex items-center gap-3">
+                <span class="font-bold text-slate-800">${rupiah(o.total_amount)}</span>
+                <button onclick="openReceiptById(${o.id})" class="bg-indigo-600 hover:bg-indigo-700 text-white text-xs px-3 py-1.5 rounded-lg font-semibold">Lihat Struk</button>
+            </div>
+        </div>
+    `).join('');
+}
+
+function openReceiptById(orderId) {
+    const order = orders.find(o => o.id === orderId);
+    if (order) showReceiptModal(order);
+}
 
 function showReceiptModal(order) {
+    const total = Number(order.total_amount || 0);
+    const paid = Number(order.paid_amount ?? total);
+    const change = Number(order.change_amount ?? Math.max(0, paid - total));
+
     document.getElementById('rec-invoice').textContent = order.invoice_number;
     document.getElementById('rec-date').textContent = new Date(order.created_at || Date.now()).toLocaleString('id-ID');
-    document.getElementById('rec-cashier').textContent = currentUser ? currentUser.name : 'Kasir';
+    document.getElementById('rec-cashier').textContent = order.user ? order.user.name : (currentUser ? currentUser.name : 'Kasir');
     document.getElementById('rec-method').textContent = order.payment_method;
-    document.getElementById('rec-total').textContent = rupiah(order.total_amount);
+    document.getElementById('rec-total').textContent = rupiah(total);
+    document.getElementById('rec-paid').textContent = rupiah(paid);
+    document.getElementById('rec-change').textContent = rupiah(change);
 
     document.getElementById('rec-items').innerHTML = (order.items || []).map(item => `
         <div class="flex justify-between text-xs">
             <div>
-                <p class="font-semibold">${item.product ? item.product.name : 'Produk'}</p>
+                <p class="font-semibold text-slate-800">${item.product ? item.product.name : 'Produk'}</p>
                 <p class="text-slate-500">${item.quantity} x ${rupiah(item.unit_price)}</p>
             </div>
-            <span class="font-semibold">${rupiah(item.subtotal)}</span>
+            <span class="font-semibold text-slate-800">${rupiah(item.subtotal)}</span>
         </div>
     `).join('');
 

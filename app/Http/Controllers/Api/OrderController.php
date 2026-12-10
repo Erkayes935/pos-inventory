@@ -14,7 +14,7 @@ class OrderController extends Controller
 {
     public function index()
     {
-        $orders = Order::with('items.product')->latest()->get();
+        $orders = Order::with(['items.product', 'user'])->latest()->get();
 
         return response()->json([
             'status' => 'success',
@@ -29,15 +29,15 @@ class OrderController extends Controller
             'items' => 'required|array|min:1',
             'items.*.product_id' => 'required|exists:products,id',
             'items.*.quantity' => 'required|integer|min:1',
+            'paid_amount' => 'nullable|numeric|min:0',
         ]);
 
         try {
-            $order = DB::transaction(function () use ($validated) {
+            $order = DB::transaction(function () use ($validated, $request) {
                 $totalAmount = 0;
                 $orderItemsData = [];
 
                 foreach ($validated['items'] as $item) {
-                    // Kunci baris produk di PostgreSQL selama transaksi berlangsung (anti race condition)
                     $product = Product::lockForUpdate()->findOrFail($item['product_id']);
 
                     if ($product->stock < $item['quantity']) {
@@ -55,10 +55,22 @@ class OrderController extends Controller
                     ];
                 }
 
-                // 1. Buat header transaksi (Order)
+                // Hitung uang bayar & kembalian
+                $paidAmount = $validated['payment_method'] === 'cash'
+                    ? (float) ($validated['paid_amount'] ?? $totalAmount)
+                    : $totalAmount;
+
+                if ($paidAmount < $totalAmount) {
+                    throw new \Exception('Jumlah uang bayar kurang dari total belanja.');
+                }
+
+                // 1. Buat header transaksi (Order) lengkap dengan user_id, paid_amount & change_amount
                 $order = Order::create([
+                    'user_id' => $request->user()?->id,
                     'invoice_number' => 'INV-' . now()->format('Ymd') . '-' . strtoupper(Str::random(5)),
                     'total_amount' => $totalAmount,
+                    'paid_amount' => $paidAmount,
+                    'change_amount' => $paidAmount - $totalAmount,
                     'payment_method' => $validated['payment_method'],
                 ]);
 
@@ -81,7 +93,7 @@ class OrderController extends Controller
                     ]);
                 }
 
-                return $order->load('items.product');
+                return $order->load(['items.product', 'user']);
             });
 
             return response()->json([
@@ -102,7 +114,7 @@ class OrderController extends Controller
     {
         return response()->json([
             'status' => 'success',
-            'data' => $order->load('items.product')
+            'data' => $order->load(['items.product', 'user'])
         ]);
     }
 }
