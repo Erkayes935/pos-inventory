@@ -5,6 +5,12 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>POS & Inventory System</title>
     <script src="https://cdn.tailwindcss.com"></script>
+    <script
+        src="{{ config('services.midtrans.is_production')
+            ? 'https://app.midtrans.com/snap/snap.js'
+            : 'https://app.sandbox.midtrans.com/snap/snap.js' }}"
+        data-client-key="{{ config('services.midtrans.client_key') }}">
+    </script>
 </head>
 <body class="bg-slate-100 text-slate-800 font-sans">
 
@@ -97,6 +103,10 @@
                     <h2 class="text-lg font-bold text-slate-700 border-b pb-3">Keranjang Transaksi</h2>
                     <div id="cart-list" class="divide-y max-h-72 overflow-y-auto my-2"></div>
                     <div class="border-t pt-4 mt-4 space-y-3">
+                        <div>
+                            <label class="text-xs font-semibold text-slate-600">Diskon (Rp)</label>
+                            <input type="number" id="discount-amount" min="0" value="0" oninput="renderCart()" class="w-full border rounded-lg px-3 py-1.5 text-sm mt-1 bg-white">
+                        </div>
                         <div class="flex justify-between font-bold text-lg">
                             <span>Total</span>
                             <span id="cart-total" class="text-indigo-700">Rp 0</span>
@@ -105,9 +115,7 @@
                             <label class="text-xs font-semibold text-slate-600">Metode Pembayaran</label>
                             <select id="payment-method" onchange="toggleCashInput()" class="w-full border rounded-lg px-3 py-2 text-sm mt-1">
                                 <option value="cash">Tunai (Cash)</option>
-                                <option value="qris">QRIS</option>
-                                <option value="debit">Kartu Debit</option>
-                                <option value="transfer">Transfer Bank</option>
+                                <option value="midtrans">Non-Tunai (Midtrans)</option>
                             </select>
                         </div>
                         <div id="cash-payment-box" class="space-y-2 bg-slate-50 p-3 rounded-lg border">
@@ -296,6 +304,14 @@
                     <span>Metode Bayar</span>
                     <span id="rec-method" class="uppercase font-semibold">-</span>
                 </div>
+                <div class="flex justify-between text-slate-600">
+                    <span>Status</span>
+                    <span id="rec-status" class="uppercase font-semibold">-</span>
+                </div>
+                <div class="flex justify-between text-slate-600">
+                    <span>Diskon</span>
+                    <span id="rec-discount">Rp 0</span>
+                </div>
                 <div class="flex justify-between font-bold text-sm pt-1">
                     <span>TOTAL</span>
                     <span id="rec-total">Rp 0</span>
@@ -307,6 +323,17 @@
                 <div class="flex justify-between text-slate-600">
                     <span>Kembalian</span>
                     <span id="rec-change">Rp 0</span>
+                </div>
+            </div>
+            <div id="rec-emeterai" class="hidden mt-3 items-center gap-2.5 border border-dashed border-indigo-400 bg-indigo-50 p-2.5 rounded text-[11px] font-sans text-indigo-900">
+                <svg class="w-10 h-10 shrink-0 text-indigo-700" viewBox="0 0 48 48" fill="none">
+                    <rect x="3" y="3" width="42" height="42" rx="4" stroke="currentColor" stroke-width="2" stroke-dasharray="3 2"/>
+                    <text x="24" y="21" text-anchor="middle" font-size="8" font-weight="700" fill="currentColor">e-METERAI</text>
+                    <text x="24" y="32" text-anchor="middle" font-size="8" font-weight="700" fill="currentColor">10000</text>
+                </svg>
+                <div>
+                    <p class="font-bold">SIMULASI e-METERAI Rp 10.000</p>
+                    <p>Transaksi di atas Rp 5.000.000 — tampilan demo, bukan meterai resmi PERURI.</p>
                 </div>
             </div>
             <div class="mt-5 flex gap-2 font-sans">

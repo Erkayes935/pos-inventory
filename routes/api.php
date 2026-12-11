@@ -40,3 +40,5 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('reports/stock-movements', [ReportController::class, 'stockMovements']);
     });
 });
+
+Route::post('/midtrans/webhook', [OrderController::class, 'midtransWebhook']);

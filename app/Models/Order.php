@@ -14,6 +14,17 @@ class Order extends Model
         'paid_amount',
         'change_amount',
         'payment_method',
+        'discount_amount',
+        'payment_status',
+        'snap_token',
+    ];
+
+    // Opsi paling rapi di app/Models/Order.php
+    protected $casts = [
+        'total_amount' => 'float',
+        'discount_amount' => 'float',
+        'paid_amount' => 'float',
+        'change_amount' => 'float',
     ];
 
     public function items(): HasMany

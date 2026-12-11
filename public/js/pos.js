@@ -366,8 +366,17 @@ function updateQty(index, delta) {
     renderCart();
 }
 
-function getCartTotal() {
+function getCartSubtotal() {
     return cart.reduce((sum, i) => sum + (i.price * i.quantity), 0);
+}
+
+function getDiscountAmount() {
+    const raw = Math.max(0, Number(document.getElementById('discount-amount')?.value || 0));
+    return Math.min(raw, getCartSubtotal());
+}
+
+function getCartTotal() {
+    return Math.max(0, getCartSubtotal() - getDiscountAmount());
 }
 
 function renderCart() {
@@ -427,10 +436,14 @@ function calculateChange() {
 
 async function checkout() {
     if (cart.length === 0) return;
+
     const method = document.getElementById('payment-method').value;
+    const discountAmount = getDiscountAmount();
     const total = getCartTotal();
     const paidInput = Number(document.getElementById('paid-amount')?.value || 0);
-    const paidAmount = method === 'cash' ? (paidInput > 0 ? paidInput : total) : total;
+    const paidAmount = method === 'cash'
+        ? (paidInput > 0 ? paidInput : total)
+        : 0;
 
     if (method === 'cash' && paidInput > 0 && paidInput < total) {
         notify('Uang tunai yang diterima kurang dari total belanja!', true);
@@ -440,12 +453,14 @@ async function checkout() {
     const btn = document.getElementById('btn-checkout');
     btn.disabled = true;
     btn.textContent = 'Memproses...';
+
     try {
         const res = await fetch('/api/orders', {
             method: 'POST',
             headers: authHeaders(),
             body: JSON.stringify({
                 payment_method: method,
+                discount_amount: discountAmount,
                 paid_amount: paidAmount,
                 items: cart.map(i => ({ product_id: i.product_id, quantity: i.quantity }))
             })
@@ -453,13 +468,34 @@ async function checkout() {
         const json = await res.json();
         if (!res.ok) throw new Error(json.message || 'Transaksi gagal');
 
-        notify('Transaksi sukses! Invoice: ' + json.data.invoice_number);
-        showReceiptModal(json.data);
-
+        const order = json.data;
         cart = [];
         document.getElementById('paid-amount').value = '';
+        document.getElementById('discount-amount').value = '0';
         renderCart();
         await fetchProducts();
+
+        if (method === 'midtrans') {
+            if (!order.snap_token || !window.snap) {
+                throw new Error('Snap belum siap. Cek MIDTRANS_CLIENT_KEY & config:clear.');
+            }
+            window.snap.pay(order.snap_token, {
+                onSuccess: () => {
+                    notify('Pembayaran diterima! Menunggu konfirmasi webhook.');
+                    showReceiptModal({ ...order, payment_status: 'paid' });
+                },
+                onPending: () => {
+                    notify('Menunggu pembayaran diselesaikan.');
+                    showReceiptModal(order);
+                },
+                onError: () => notify('Pembayaran Midtrans gagal.', true),
+                onClose: () => showReceiptModal(order)
+            });
+            return;
+        }
+
+        notify('Transaksi sukses! Invoice: ' + order.invoice_number);
+        showReceiptModal(order);
     } catch (e) {
         notify(e.message, true);
     } finally {
@@ -467,6 +503,7 @@ async function checkout() {
         btn.textContent = 'Bayar & Cetak Struk';
     }
 }
+
 async function fetchOrders(page = 1) {
     const keyword = document.getElementById('search-invoice')?.value || '';
     const params = new URLSearchParams({ page });
@@ -515,6 +552,7 @@ function openReceiptById(orderId) {
 
 function showReceiptModal(order) {
     const total = Number(order.total_amount || 0);
+    const discount = Number(order.discount_amount || 0);
     const paid = Number(order.paid_amount ?? total);
     const change = Number(order.change_amount ?? Math.max(0, paid - total));
 
@@ -522,10 +560,18 @@ function showReceiptModal(order) {
     document.getElementById('rec-date').textContent = new Date(order.created_at || Date.now()).toLocaleString('id-ID');
     document.getElementById('rec-cashier').textContent = order.user ? order.user.name : (currentUser ? currentUser.name : 'Kasir');
     document.getElementById('rec-method').textContent = order.payment_method;
+    document.getElementById('rec-status').textContent = order.payment_status || 'paid';
+    document.getElementById('rec-discount').textContent = rupiah(discount);
     document.getElementById('rec-total').textContent = rupiah(total);
     document.getElementById('rec-paid').textContent = rupiah(paid);
     document.getElementById('rec-change').textContent = rupiah(change);
 
+    const emeterai = document.getElementById('rec-emeterai');
+    if (emeterai) {
+        const showEmeterai = total > 5000000;
+        emeterai.classList.toggle('hidden', !showEmeterai);
+        emeterai.classList.toggle('flex', showEmeterai);
+    }
     document.getElementById('rec-items').innerHTML = (order.items || []).map(item => `
         <div class="flex justify-between text-xs">
             <div>
